@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sync Test</title>
+<style>
+  body { font-family: sans-serif; padding: 16px; max-width: 500px; margin: auto; }
+  #status { padding: 8px; border-radius: 6px; margin-bottom: 10px; }
+  .on { background: #d4f8d4; } .off { background: #f8d4d4; }
+  #log { border: 1px solid #ccc; height: 300px; overflow: auto; padding: 8px; border-radius: 6px; }
+  .me { color: blue; } .other { color: green; }
+  input, button { font-size: 16px; padding: 8px; }
+  input { width: 70%; } button { width: 25%; }
+</style>
+</head>
+<body>
+  <h2>Two-Phone Sync Test</h2>
+  <div id="status" class="off">Connecting…</div>
+  <div id="log"></div>
+  <div style="margin-top:10px;">
+    <input id="msg" placeholder="Type a message" />
+    <button onclick="send()">Send</button>
+  </div>
+<script>
+  const ws = new WebSocket("wss://mygame-server-production.up.railway.app");
+  const log = document.getElementById("log");
+  const status = document.getElementById("status");
+  ws.onopen = () => { status.textContent = "Connected ✅"; status.className = "on"; };
+  ws.onclose = () => { status.textContent = "Disconnected ❌"; status.className = "off"; };
+  ws.onmessage = (e) => {
+    const d = document.createElement("div");
+    d.className = "other";
+    d.textContent = "Other phone: " + e.data;
+    log.appendChild(d); log.scrollTop = log.scrollHeight;
+  };
+  function send() {
+    const inp = document.getElementById("msg");
+    const text = inp.value; if (!text) return;
+    ws.send(text);
+    const d = document.createElement("div");
+    d.className = "me"; d.textContent = "You: " + text;
+    log.appendChild(d); inp.value = "";
+  }
+</script>
+</body>
+</html>
