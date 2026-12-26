@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Chat Test</title>
+<style>
+  body { font-family: sans-serif; margin: 0; padding: 12px; max-width: 520px; margin: auto; background: #111; color: #eee; }
+  #status { padding: 8px; border-radius: 6px; margin-bottom: 10px; background: #333; }
+  #login { text-align: center; margin-top: 40px; }
+  #chat { display: none; }
+  #who { font-size: 14px; color: #aaa; margin-bottom: 8px; }
+  #messages { height: 60vh; overflow-y: auto; background: #1b1b1b; border-radius: 8px; padding: 8px; }
+  .msg { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #2a2a2a; }
+  .msg.me { background: #1f4d2e; }
+  .msg b { color: #8fd3ff; font-size: 13px; }
+  #row { display: flex; gap: 6px; margin-top: 8px; }
+  #text { flex: 1; padding: 10px; border-radius: 6px; border: none; font-size: 16px; }
+  button { padding: 10px 14px; border-radius: 6px; border: none; background: #2f80ed; color: white; font-size: 16px; }
+  #logout { background: #555; font-size: 13px; padding: 6px 10px; }
+</style>
+</head>
+<body>
+
+<div id="status">Connecting to server…</div>
+
+<div id="login">
+  <h2>Game Chat Test</h2>
+  <p>Sign in with your Gmail to test</p>
+  <div id="googleBtn"></div>
+</div>
+
+<div id="chat">
+  <div id="who"></div>
+  <div id="messages"></div>
+  <div id="row">
+    <input id="text" placeholder="Type a message…" autocomplete="off">
+    <button id="send">Send</button>
+  </div>
+  <p><button id="logout">Sign out</button></p>
+</div>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+  // ===== SETTINGS =====
+  const GOOGLE_CLIENT_ID = "139712969173-u9fbqadfp6dcen32ch2sreg9j35au2r3.apps.googleusercontent.com";
+  const SERVER_URL = "wss://mygame-server-production.up.railway.app";
+  // ====================
+
+  let me = null;              // { name, email }
+  let ws = null;
+  const statusEl = document.getElementById("status");
+  const messagesEl = document.getElementById("messages");
+
+  // --- Connect to your relay server ---
+  function connectServer() {
+    ws = new WebSocket(SERVER_URL);
+    ws.onopen = () => { statusEl.textContent = "Connected ✅"; };
+    ws.onclose = () => {
+      statusEl.textContent = "Disconnected – reconnecting…";
+      setTimeout(connectServer, 2000);
+    };
+    ws.onerror = () => { statusEl.textContent = "Connection error ❌"; };
+    ws.onmessage = (event) => {
+      let data;
+      try { data = JSON.parse(event.data); } catch (e) { return; }
+      if (data.type !== "chat") return;
+      if (me && data.email === me.email) return; // skip our own echo
+      addMessage(data.name, data.text, false);
+    };
+  }
+
+  // --- Google sign-in ---
+  function decodeJwt(token) {
+    const base64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const json = decodeURIComponent(atob(base64).split("").map(c =>
+      "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2)).join(""));
+    return JSON.parse(json);
+  }
+
+  function onSignIn(response) {
+    const info = decodeJwt(response.credential);
+    me = { name: info.name || info.email, email: info.email };
+    localStorage.setItem("chatUser", JSON.stringify(me));
+    showChat();
+  }
+
+  function showChat() {
+    document.getElementById("login").style.display = "none";
+    document.getElementById("chat").style.display = "block";
+    document.getElementById("who").textContent = "Signed in as: " + me.name + " (" + me.email + ")";
+  }
+
+  function initGoogle() {
+    if (!window.google) { setTimeout(initGoogle, 300); return; }
+    google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: onSignIn });
+    google.accounts.id.renderButton(document.getElementById("googleBtn"), { theme: "filled_blue", size: "large" });
+  }
+
+  // --- Chat ---
+  function addMessage(name, text, isMe) {
+    const div = document.createElement("div");
+    div.className = "msg" + (isMe ? " me" : "");
+    const who = document.createElement("b");
+    who.textContent = name;
+    const body = document.createElement("div");
+    body.textContent = text;
+    div.appendChild(who);
+    div.appendChild(body);
+    messagesEl.appendChild(div);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function sendMessage() {
+    const input = document.getElementById("text");
+    const text = input.value.trim();
+    if (!text || !me) return;
+    if (!ws || ws.readyState !== WebSocket.OPEN) { alert("Not connected to server yet"); return; }
+    ws.send(JSON.stringify({ type: "chat", name: me.name, email: me.email, text: text }));
+    addMessage(me.name, text, true);
+    input.value = "";
+  }
+
+  document.getElementById("send").onclick = sendMessage;
+  document.getElementById("text").addEventListener("keydown", e => { if (e.key === "Enter") sendMessage(); });
+  document.getElementById("logout").onclick = () => {
+    localStorage.removeItem("chatUser");
+    me = null;
+    document.getElementById("chat").style.display = "none";
+    document.getElementById("login").style.display = "block";
+  };
+
+  // Restore previous login if any
+  const saved = localStorage.getItem("chatUser");
+  if (saved) { me = JSON.parse(saved); showChat(); }
+
+  connectServer();
+  initGoogle();
+</script>
+</body>
+</html>
